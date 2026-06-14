@@ -1,0 +1,152 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════════════════════
+# input_analyzer  — Bridge: simulator output (.core) → crash_analyzer
+# ═══════════════════════════════════════════════════════════════════════════════
+set -euo pipefail
+
+# ── Locate script and project root ───────────────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# ── Locate crash_analyzer binary ─────────────────────────────────────────────
+find_analyzer() {
+    local candidates=(
+        "$SCRIPT_DIR/build/bin/crash_analyzer"
+        "$SCRIPT_DIR/../build/bin/crash_analyzer"
+        "$SCRIPT_DIR/crash_analyzer"
+        "$(command -v crash_analyzer 2>/dev/null || true)"
+    )
+    for c in "${candidates[@]}"; do
+        if [[ -n "$c" && -x "$c" ]]; then
+            echo "$c"
+            return 0
+        fi
+    done
+    echo ""
+}
+
+ANALYZER_BIN="$(find_analyzer)"
+
+if [[ -z "$ANALYZER_BIN" ]]; then
+    echo "❌  crash_analyzer binary not found."
+    echo "    Build the analyzer project first:"
+    echo "      cd $(basename "$SCRIPT_DIR") && mkdir build && cd build"
+    echo "      cmake .. -DCMAKE_BUILD_TYPE=Debug"
+    echo "      cmake --build . --parallel \$(nproc)"
+    exit 1
+fi
+
+chmod +x "$ANALYZER_BIN"
+
+# ── Arguments ────────────────────────────────────────────────────────────────
+if [[ $# -lt 1 ]]; then
+    echo "Usage: $0 <cores_dir> [csv_file] [output_dir] [db_path] [binary]"
+    exit 1
+fi
+
+CORES_DIR="${1}"
+CSV_FILE="${2:-}"
+OUTPUT_DIR="${3:-analyzer_output}"
+DB_PATH="${4:-$OUTPUT_DIR/crash_analysis.db}"
+BINARY="${5:-}"
+
+# ═══════════════════════════════════════════════════════════════
+# ✅ CORRECTION : Auto-détection du binaire simulateur pour GDB
+# ═══════════════════════════════════════════════════════════════
+if [[ -z "$BINARY" ]]; then
+    echo "   🔍 Auto-détection du binaire qui a crashé (pour GDB)..."
+    CANDIDATES=(
+        "$SCRIPT_DIR/../crash_simulator_project/build/bin/crash_simulator"
+        "$SCRIPT_DIR/../../crash_simulator_project/build/bin/crash_simulator"
+        "$SCRIPT_DIR/build/bin/crash_simulator"
+    )
+    for c in "${CANDIDATES[@]}"; do
+        if [[ -x "$c" ]]; then
+            BINARY="$c"
+            echo "   ✅ Binaire trouvé automatiquement : $BINARY"
+            break
+        fi
+    done
+    if [[ -z "$BINARY" ]]; then
+        echo "   ⚠️  Binaire non trouvé. GDB aura des informations limitées (symboles ??)."
+        echo "      Astuce : fournissez-le en 5ème argument."
+    fi
+fi
+# ═══════════════════════════════════════════════════════════════
+
+# ── Validate cores directory ──────────────────────────────────────────────────
+if [[ ! -d "$CORES_DIR" ]]; then
+    echo "❌  Cores directory not found: $CORES_DIR"
+    exit 1
+fi
+
+CORE_COUNT=$(find "$CORES_DIR" -maxdepth 1 -type f \( -name "core.*" -o -name "*.core" \) 2>/dev/null | wc -l)
+
+# ── Banner ────────────────────────────────────────────────────────────────────
+echo ""
+echo "╔══════════════════════════════════════════════════════╗"
+echo "║   input_analyzer — Simulator Output → Analyzer       ║"
+echo "╚══════════════════════════════════════════════════════╝"
+echo ""
+echo "   📂 Cores directory : $CORES_DIR  ($CORE_COUNT file(s))"
+echo "   📄 CSV input       : ${CSV_FILE:-'(none — core-only mode)'}"
+echo "   📂 Output directory: $OUTPUT_DIR"
+echo "   🗄️  Database        : $DB_PATH"
+echo "   🔧 Analyzer binary : $ANALYZER_BIN"
+[[ -n "$BINARY" ]] && echo "   🎯 GDB Binary      : $BINARY"
+echo ""
+
+if [[ "$CORE_COUNT" -eq 0 ]]; then
+    echo "⚠️  No .core files found in $CORES_DIR"
+    if [[ -z "$CSV_FILE" ]]; then
+        echo "❌  Nothing to analyze. Exiting."
+        exit 1
+    fi
+    echo "   Continuing with CSV-only mode..."
+fi
+
+mkdir -p "$OUTPUT_DIR"
+
+# ── Build crash_analyzer command ─────────────────────────────────────────────
+CMD=("$ANALYZER_BIN"
+     "--cores"  "$CORES_DIR"
+     "--output" "$OUTPUT_DIR"
+     "--db"     "$DB_PATH"
+)
+
+if [[ -n "$CSV_FILE" ]]; then
+    if [[ ! -f "$CSV_FILE" ]]; then
+        echo "⚠️  CSV file not found: $CSV_FILE — running core-only mode."
+    else
+        CMD+=("--input" "$CSV_FILE")
+    fi
+fi
+
+if [[ -n "$BINARY" ]]; then
+    CMD+=("--binary" "$BINARY")
+fi
+
+# ── Run analyzer ─────────────────────────────────────────────────────────────
+echo "▶  Running: ${CMD[*]}"
+echo ""
+
+"${CMD[@]}"
+EXIT_CODE=$?
+
+# ── Summary ───────────────────────────────────────────────────────────────────
+echo ""
+if [[ $EXIT_CODE -eq 0 ]]; then
+    echo "╔══════════════════════════════════════════════════════╗"
+    echo "║  ✅  input_analyzer finished successfully             ║"
+    echo "╚══════════════════════════════════════════════════════╝"
+    echo ""
+    echo "   Output files:"
+    [[ -f "$OUTPUT_DIR/analysis_report.csv"      ]] && echo "   📊 $OUTPUT_DIR/analysis_report.csv"
+    [[ -f "$OUTPUT_DIR/analysis_report.csv.json" ]] && echo "   📋 $OUTPUT_DIR/analysis_report.csv.json"
+    [[ -f "$DB_PATH"                             ]] && echo "   🗄️  $DB_PATH"
+    echo ""
+    echo "   Launch dashboard:"
+    echo "   streamlit run dashboard/app_dash.py"
+else
+    echo "❌  crash_analyzer exited with code $EXIT_CODE"
+    exit $EXIT_CODE
+fi

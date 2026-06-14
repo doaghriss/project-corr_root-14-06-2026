@@ -1,0 +1,7 @@
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/crash_simulator.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/edit_cache.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/rebuild_cache.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/list_install_components.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/install.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/install/local.dir
+/home/doua/Desktop/v7/crash_simulator_project/build/CMakeFiles/install/strip.dir

@@ -1,0 +1,95 @@
+## 1 — Compiler le simulateur
+
+```bash
+cd crash_simulator_project
+mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Debug
+cmake --build . --parallel $(nproc)
+cd ..
+
+## 2 — Configurer les coredumps (Mode SIMPLE — recommandé)
+
+```bash
+cd crash_simulator_project
+sudo bash scripts/setup_coredump.sh ../crash_analyzer_project/coredumps_input
+
+
+# Vérifier:
+cat /proc/sys/kernel/core_pattern
+
+
+## 3 — Lancer le simulateur (mode SIMPLE)
+
+```bash
+cd crash_simulator_project
+sudo ./build/bin/crash_simulator --config scenario.cfg
+# Les .core sont écrits dans: ../crash_analyzer_project/coredumps_input
+
+
+
+## 4 — Compiler l'analyseur (crash_analyzer)
+
+```bash
+cd crash_analyzer_project
+mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Debug
+cmake --build . --parallel $(nproc)
+cd ..
+```
+
+
+Changez le propriétaire et les permissions des fichiers core :
+
+
+sudo chown $USER:$USER ./coredumps_input/core.*
+sudo chmod 644 ./coredumps_input/core.*
+
+
+
+
+
+
+## 5 — Permissions utiles
+#if error bash: ./input_analyzer: Permission non accordée
+```bash
+# Rendre le wrapper exécutable si besoin
+chmod +x input_analyzer
+```
+
+
+## 6 — Lancer l'analyseur (méthode recommandée: wrapper)
+cd crash_analyzer_project
+./input_analyzer ./coredumps_input
+
+
+## 7 — Lancer le dashboard
+
+```bash
+cd crash_analyzer_project
+streamlit run dashboard/app_dash.py
+# Ouvre: http://localhost:8501
+```
+
+
+
+## 8 — Lancer la suite de tests
+
+```bash
+cd crash_analyzer_project
+# Copier les binaires du simulateur si besoin
+cp ../crash_simulator_project/build/bin/crash_simulator build/bin/ 2>/dev/null || true
+cp ../crash_simulator_project/build/bin/coredump_handler build/bin/ 2>/dev/null || true
+./build/bin/test_suite
+```
+
+
+## 11 — Nettoyage
+
+```bash
+# Nettoie builds et sorties
+rm -rf crash_simulator_project/build
+rm -rf crash_analyzer_project/build
+rm -rf crash_analyzer_project/analyzer_output
+rm -rf crash_analyzer_project/coredumps_input
+rm -f crash_analyzer_project/crash_analysis.db
+```

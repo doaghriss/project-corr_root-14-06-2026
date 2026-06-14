@@ -1,0 +1,4 @@
+/home/doua/Desktop/v7/crash_analyzer_project/build/CMakeFiles/crash_analyzer.dir
+/home/doua/Desktop/v7/crash_analyzer_project/build/CMakeFiles/test_suite.dir
+/home/doua/Desktop/v7/crash_analyzer_project/build/CMakeFiles/edit_cache.dir
+/home/doua/Desktop/v7/crash_analyzer_project/build/CMakeFiles/rebuild_cache.dir

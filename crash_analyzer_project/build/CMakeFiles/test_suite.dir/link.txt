@@ -1,0 +1,1 @@
+/usr/bin/c++ -g -Wl,--dependency-file=CMakeFiles/test_suite.dir/link.d CMakeFiles/test_suite.dir/test/test_suite.cpp.o -o bin/test_suite  -lpthread
