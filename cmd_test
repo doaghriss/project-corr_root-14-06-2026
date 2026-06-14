@@ -1,0 +1,19 @@
+cd crash_analyzer_project
+sudo bash ../crash_simulator_project/scripts/setup_coredump.sh ./coredumps_input
+
+
+a@Uuntu:~/Desktop/v7/crash_analyzer_project/test_apps$
+ ./test_my_app.sh
+
+
+ ~/Desktop/v7/crash_analyzer_project/test_apps$ 
+ 
+ 
+ sudo chown $USER:$USER ~/Desktop/v7/crash_analyzer_project/coredumps_input/core.my_app.*
+sudo chmod 644 ~/Desktop/v7/crash_analyzer_project/coredumps_input/core.my_app.*
+
+
+
+
+Desktop/v7/crash_analyzer_project$ 
+./input_analyzer ./coredumps_input ./test_apps/my_app

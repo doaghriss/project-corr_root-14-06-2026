@@ -1,6 +1,27 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════════════════
-# input_analyzer  — Bridge: simulator output (.core) → crash_analyzer
+# input_analyzer  — UNIVERSAL CRASH ANALYZER
+#
+# Analyze ANY Linux core dump file, not just from crash_simulator
+#
+# Usage:
+#   ./input_analyzer <cores_dir> [binary_path]
+#   ./input_analyzer /var/crash
+#   ./input_analyzer ./my_cores /usr/bin/python3
+#   ./input_analyzer /tmp/cores /path/to/my_app
+#
+# Examples:
+#   # Analyze all cores in current directory
+#   ./input_analyzer .
+#
+#   # Analyze Firefox crash
+#   ./input_analyzer ~/.mozilla/firefox/*.default/crashreports /usr/lib/firefox/firefox
+#
+#   # Analyze Python crash
+#   ./input_analyzer ./cores /usr/bin/python3
+#
+#   # Analyze custom app
+#   ./input_analyzer /var/crash ./build/my_application
 # ═══════════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 
@@ -39,39 +60,36 @@ chmod +x "$ANALYZER_BIN"
 
 # ── Arguments ────────────────────────────────────────────────────────────────
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <cores_dir> [csv_file] [output_dir] [db_path] [binary]"
+    echo "╔════════════════════════════════════════════════════════════╗"
+    echo "║  Universal Crash Analyzer - Analyze ANY Linux Core Dump   ║"
+    echo "╚════════════════════════════════════════════════════════════╝"
+    echo ""
+    echo "Usage: $0 <cores_dir> [binary_path] [output_dir]"
+    echo ""
+    echo "Arguments:"
+    echo "  cores_dir    Directory containing .core files (REQUIRED)"
+    echo "  binary_path  Path to executable (OPTIONAL - auto-detected if not provided)"
+    echo "  output_dir   Output directory (default: analyzer_output)"
+    echo ""
+    echo "Examples:"
+    echo "  $0 /var/crash                          # Analyze system crashes"
+    echo "  $0 ./cores /usr/bin/python3            # Analyze Python crashes"
+    echo "  $0 ./cores ./build/my_app              # Analyze custom app crashes"
+    echo "  $0 ~/.mozilla/firefox/*.default/crashreports /usr/lib/firefox/firefox"
+    echo ""
+    echo "The analyzer will:"
+    echo "  1. Scan the directory for .core files"
+    echo "  2. Auto-detect the binary from core metadata (if not provided)"
+    echo "  3. Use GDB to extract backtrace, registers, and signal info"
+    echo "  4. Analyze crash patterns and suggest solutions"
+    echo "  5. Generate CSV, JSON, and SQLite database reports"
     exit 1
 fi
 
 CORES_DIR="${1}"
-CSV_FILE="${2:-}"
+BINARY="${2:-}"
 OUTPUT_DIR="${3:-analyzer_output}"
-DB_PATH="${4:-$OUTPUT_DIR/crash_analysis.db}"
-BINARY="${5:-}"
-
-# ═══════════════════════════════════════════════════════════════
-# ✅ CORRECTION : Auto-détection du binaire simulateur pour GDB
-# ═══════════════════════════════════════════════════════════════
-if [[ -z "$BINARY" ]]; then
-    echo "   🔍 Auto-détection du binaire qui a crashé (pour GDB)..."
-    CANDIDATES=(
-        "$SCRIPT_DIR/../crash_simulator_project/build/bin/crash_simulator"
-        "$SCRIPT_DIR/../../crash_simulator_project/build/bin/crash_simulator"
-        "$SCRIPT_DIR/build/bin/crash_simulator"
-    )
-    for c in "${CANDIDATES[@]}"; do
-        if [[ -x "$c" ]]; then
-            BINARY="$c"
-            echo "   ✅ Binaire trouvé automatiquement : $BINARY"
-            break
-        fi
-    done
-    if [[ -z "$BINARY" ]]; then
-        echo "   ⚠️  Binaire non trouvé. GDB aura des informations limitées (symboles ??)."
-        echo "      Astuce : fournissez-le en 5ème argument."
-    fi
-fi
-# ═══════════════════════════════════════════════════════════════
+DB_PATH="$OUTPUT_DIR/crash_analysis.db"
 
 # ── Validate cores directory ──────────────────────────────────────────────────
 if [[ ! -d "$CORES_DIR" ]]; then
@@ -79,29 +97,32 @@ if [[ ! -d "$CORES_DIR" ]]; then
     exit 1
 fi
 
-CORE_COUNT=$(find "$CORES_DIR" -maxdepth 1 -type f \( -name "core.*" -o -name "*.core" \) 2>/dev/null | wc -l)
+CORE_COUNT=$(find "$CORES_DIR" -maxdepth 1 -type f \( -name "core" -o -name "core.*" -o -name "*.core" \) 2>/dev/null | wc -l)
 
 # ── Banner ────────────────────────────────────────────────────────────────────
 echo ""
-echo "╔══════════════════════════════════════════════════════╗"
-echo "║   input_analyzer — Simulator Output → Analyzer       ║"
-echo "╚══════════════════════════════════════════════════════╝"
+echo "╔════════════════════════════════════════════════════════════╗"
+echo "║  Universal Crash Analyzer - Analyze ANY Linux Core Dump   ║"
+echo "╚════════════════════════════════════════════════════════════╝"
 echo ""
 echo "   📂 Cores directory : $CORES_DIR  ($CORE_COUNT file(s))"
-echo "   📄 CSV input       : ${CSV_FILE:-'(none — core-only mode)'}"
 echo "   📂 Output directory: $OUTPUT_DIR"
 echo "   🗄️  Database        : $DB_PATH"
 echo "   🔧 Analyzer binary : $ANALYZER_BIN"
-[[ -n "$BINARY" ]] && echo "   🎯 GDB Binary      : $BINARY"
+[[ -n "$BINARY" ]] && echo "   🎯 User binary     : $BINARY" || echo "   🔍 Binary mode     : Auto-detect from core files"
 echo ""
 
 if [[ "$CORE_COUNT" -eq 0 ]]; then
     echo "⚠️  No .core files found in $CORES_DIR"
-    if [[ -z "$CSV_FILE" ]]; then
-        echo "❌  Nothing to analyze. Exiting."
-        exit 1
-    fi
-    echo "   Continuing with CSV-only mode..."
+    echo ""
+    echo "💡 To generate core dumps, run:"
+    echo "   ulimit -c unlimited"
+    echo "   sudo sh -c 'echo \"$CORES_DIR/core.%e.%p.%t\" > /proc/sys/kernel/core_pattern'"
+    echo ""
+    echo "   Then run any program that crashes, or:"
+    echo "   kill -ABRT <pid>  # Force a core dump"
+    echo "   kill -SEGV <pid>  # Force segmentation fault"
+    exit 1
 fi
 
 mkdir -p "$OUTPUT_DIR"
@@ -112,14 +133,6 @@ CMD=("$ANALYZER_BIN"
      "--output" "$OUTPUT_DIR"
      "--db"     "$DB_PATH"
 )
-
-if [[ -n "$CSV_FILE" ]]; then
-    if [[ ! -f "$CSV_FILE" ]]; then
-        echo "⚠️  CSV file not found: $CSV_FILE — running core-only mode."
-    else
-        CMD+=("--input" "$CSV_FILE")
-    fi
-fi
 
 if [[ -n "$BINARY" ]]; then
     CMD+=("--binary" "$BINARY")
@@ -135,17 +148,25 @@ EXIT_CODE=$?
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 if [[ $EXIT_CODE -eq 0 ]]; then
-    echo "╔══════════════════════════════════════════════════════╗"
-    echo "║  ✅  input_analyzer finished successfully             ║"
-    echo "╚══════════════════════════════════════════════════════╝"
+    echo "╔════════════════════════════════════════════════════════════╗"
+    echo "║  ✅  Universal Crash Analyzer finished successfully        ║"
+    echo "╚════════════════════════════════════════════════════════════╝"
     echo ""
-    echo "   Output files:"
-    [[ -f "$OUTPUT_DIR/analysis_report.csv"      ]] && echo "   📊 $OUTPUT_DIR/analysis_report.csv"
-    [[ -f "$OUTPUT_DIR/analysis_report.csv.json" ]] && echo "   📋 $OUTPUT_DIR/analysis_report.csv.json"
-    [[ -f "$DB_PATH"                             ]] && echo "   🗄️  $DB_PATH"
+    echo "   📊 Output files:"
+    [[ -f "$OUTPUT_DIR/analysis_report.csv"      ]] && echo "      📄 $OUTPUT_DIR/analysis_report.csv"
+    [[ -f "$OUTPUT_DIR/analysis_report.json"     ]] && echo "      📋 $OUTPUT_DIR/analysis_report.json"
+    [[ -f "$DB_PATH"                             ]] && echo "      🗄️  $DB_PATH"
     echo ""
-    echo "   Launch dashboard:"
-    echo "   streamlit run dashboard/app_dash.py"
+    echo "   🌐 Launch dashboard:"
+    echo "      streamlit run dashboard/app_dash.py"
+    echo ""
+    echo "   📈 Quick stats:"
+    if [[ -f "$OUTPUT_DIR/analysis_report.csv" ]]; then
+        TOTAL=$(tail -n +2 "$OUTPUT_DIR/analysis_report.csv" | wc -l)
+        CRITICAL=$(grep -c '"CRITICAL"' "$OUTPUT_DIR/analysis_report.csv" || echo "0")
+        echo "      Total crashes analyzed: $TOTAL"
+        echo "      Critical crashes: $CRITICAL"
+    fi
 else
     echo "❌  crash_analyzer exited with code $EXIT_CODE"
     exit $EXIT_CODE

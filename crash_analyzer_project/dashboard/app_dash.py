@@ -111,21 +111,40 @@ COLORS = {
 # ═══════════════════════════════════════════════════════════════════════════
 #  PATHS
 # ═══════════════════════════════════════════════════════════════════════════
-BASE = Path(__file__).parent.parent
+# ═══════════════════════════════════════════════════════════════════════════
+#  PATHS - UNIVERSAL CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+BASE = Path(__file__).parent.parent  # crash_analyzer_project root
+
+# Check multiple possible locations for CSV files
 CSV_PATHS = [
     BASE / "analyzer_output" / "analysis_report.csv",
+    BASE / "simulator_output" / "crash_report.csv",
     BASE / "crash_data.csv",
-    BASE / "realtime_crashes.csv",
-    BASE / "crash_events.csv",
+    Path("/var/crash/analysis_report.csv"),  # System-wide crashes
+    Path.home() / ".crash_analyzer" / "analysis_report.csv",
 ]
 
-CORE_DIR = BASE / "coredumps_input"
+# Multiple possible core dump directories
+CORE_DIRS = [
+    BASE / "coredumps_input",
+    BASE / "simulator_output" / "coredumps",
+    Path("/var/crash"),
+    Path("/tmp/cores"),
+    Path.home() / ".local" / "share" / "coredumps",
+]
 
+# Find the first existing core directory
+CORE_DIR = next((d for d in CORE_DIRS if d.exists()), BASE / "coredumps_input")
+
+# Universal binary search - check multiple locations
 BINARY_SEARCH_PATHS = [
-    BASE.parent / "crash_simulator_project" / "build" / "bin" / "crash_simulator",
-    BASE / ".." / "crash_simulator_project" / "build" / "bin" / "crash_simulator",
-    BASE / "build" / "bin" / "crash_simulator",
-    BASE / "crash_simulator",
+    # Common build locations
+    BASE.parent / "crash_simulator_project" / "build" / "bin",
+    BASE / "build" / "bin",
+    Path("/usr/bin"),
+    Path("/usr/local/bin"),
+    Path("/bin"),
 ]
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -235,12 +254,43 @@ def list_core_files() -> List[Dict]:
     
     return sorted(cores, key=lambda x: x['modified'], reverse=True)
 
-def find_binary() -> Optional[str]:
-    """Auto-detect crash_simulator binary."""
-    for path in BINARY_SEARCH_PATHS:
-        p = Path(path)
-        if p.exists() and p.is_file():
-            return str(p)
+def find_binary(core_file: str = "") -> Optional[str]:
+    """Auto-detect binary from core file or search common locations."""
+    # Try to extract binary name from core file name
+    if core_file:
+        core_path = Path(core_file)
+        filename = core_path.name
+        
+        # Pattern: core.<exe>.<pid>.<timestamp>
+        import re
+        match = re.match(r'core\.([^.]+)\.\d+\.\d+', filename)
+        if match:
+            exe_name = match.group(1)
+            
+            # Search for this executable
+            for search_dir in BINARY_SEARCH_PATHS:
+                if search_dir.exists():
+                    candidate = search_dir / exe_name
+                    if candidate.exists():
+                        return str(candidate)
+    
+    # Fallback: search for common binaries
+    common_binaries = [
+        "crash_simulator",
+        "python3",
+        "firefox",
+        "chrome",
+        "gcc",
+        "g++",
+    ]
+    
+    for search_dir in BINARY_SEARCH_PATHS:
+        if search_dir.exists():
+            for binary in common_binaries:
+                candidate = search_dir / binary
+                if candidate.exists():
+                    return str(candidate)
+    
     return None
 
 def analyze_core_with_gdb(core_path: str, binary_path: str = "") -> str:

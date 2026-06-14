@@ -23,6 +23,10 @@ cat /proc/sys/kernel/core_pattern
 ```bash
 cd crash_simulator_project
 sudo ./build/bin/crash_simulator --config scenario.cfg
+
+
+
+
 # Les .core sont écrits dans: ../crash_analyzer_project/coredumps_input
 
 
@@ -38,20 +42,14 @@ cd ..
 ```
 
 
-Changez le propriétaire et les permissions des fichiers core :
-
+## 5 — Permissions utiles
+#if error bash: ./input_analyzer: Permission non accordée
+```bash
 
 sudo chown $USER:$USER ./coredumps_input/core.*
 sudo chmod 644 ./coredumps_input/core.*
 
 
-
-
-
-
-## 5 — Permissions utiles
-#if error bash: ./input_analyzer: Permission non accordée
-```bash
 # Rendre le wrapper exécutable si besoin
 chmod +x input_analyzer
 ```

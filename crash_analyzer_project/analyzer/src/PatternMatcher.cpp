@@ -35,71 +35,221 @@ static std::vector<std::string> splitPatternKeywords(const std::string& pattern)
 
 void PatternMatcher::LoadEmbeddedPatterns() {
     if (patterns_loaded_) return;
-
-    // Memory-related crashes (most common in embedded systems)
+    
+    // ═══════════════════════════════════════════════════════════════
+    // UNIVERSAL PATTERNS - Work with ANY Linux application
+    // ═══════════════════════════════════════════════════════════════
+    
+    // ── SIGSEGV (Signal 11) - Segmentation Fault ──
     embedded_patterns_.push_back({
-        "SIGSEGV/NullPtr", "Invalid memory access or null pointer dereference",
-        "Check all pointer initializations before use. Use smart pointers (std::unique_ptr/shared_ptr). Validate array bounds.",
-        {"Add null checks before pointer dereference", "Use RAII principles", "Implement bounds checking", "Use static analysis tools"},
-        4, 0.92, "Memory"
+        "SIGSEGV", 
+        "Segmentation fault - Invalid memory access",
+        "The program attempted to access a memory location it doesn't own.",
+        {
+            "Check for null pointer dereferences",
+            "Validate array bounds before access",
+            "Use smart pointers (std::unique_ptr, std::shared_ptr)",
+            "Enable AddressSanitizer: -fsanitize=address",
+            "Check for use-after-free bugs"
+        },
+        4, 0.95, "Memory"
     });
-
-    // Arithmetic errors
+    
+    // ── SIGABRT (Signal 6) - Abort ──
     embedded_patterns_.push_back({
-        "SIGFPE/DivZero", "Integer or floating point division by zero",
-        "Add explicit checks for zero divisors. Use assertions or exceptions in math-heavy functions.",
-        {"Validate denominators before division", "Use floating-point for safety", "Implement overflow checks"},
-        3, 0.88, "Logic"
+        "SIGABRT",
+        "Program aborted - Assertion failure or explicit abort()",
+        "The program detected a critical error and terminated itself.",
+        {
+            "Check assert() conditions and fix the root cause",
+            "Review error handling logic",
+            "Check for failed invariants or preconditions",
+            "Examine abort() calls in the codebase",
+            "Use gdb to inspect the state at abort time"
+        },
+        3, 0.90, "Logic"
     });
-
-    // Stack issues (critical in embedded with limited stack)
+    
+    // ── SIGFPE (Signal 8) - Floating Point Exception ──
     embedded_patterns_.push_back({
-        "StackOverflow", "Uncontrolled recursion or large stack allocation",
-        "Convert recursion to iteration. Increase stack size via linker flags or ulimit -s. Avoid large local arrays.",
-        {"Convert to iterative algorithms", "Increase stack size in linker script", "Use heap allocation for large data", "Monitor stack usage"},
-        4, 0.85, "Memory"
+        "SIGFPE",
+        "Arithmetic exception - Division by zero or overflow",
+        "An illegal arithmetic operation was performed.",
+        {
+            "Check all divisors before division operations",
+            "Validate input ranges for mathematical functions",
+            "Use floating-point instead of integer division when appropriate",
+            "Implement overflow checks for large calculations",
+            "Add assertions for mathematical preconditions"
+        },
+        3, 0.92, "Logic"
     });
-
-    // Heap management (important in resource-constrained systems)
+    
+    // ── SIGILL (Signal 4) - Illegal Instruction ──
     embedded_patterns_.push_back({
-        "HeapCorrupt", "Memory management error (double free, UAF, overflow)",
-        "Use AddressSanitizer (-fsanitize=address). Replace raw new/delete with smart pointers or containers.",
-        {"Use smart pointers", "Implement custom memory pools", "Enable AddressSanitizer", "Use static memory allocation where possible"},
+        "SIGILL",
+        "Illegal instruction - Invalid CPU opcode",
+        "The program attempted to execute an invalid CPU instruction.",
+        {
+            "Check for corrupted code or binary mismatch",
+            "Verify CPU architecture compatibility (x86 vs ARM)",
+            "Check for inline assembly errors",
+            "Recompile with correct target architecture flags",
+            "Check for buffer overflows that corrupt code"
+        },
+        4, 0.88, "System"
+    });
+    
+    // ── SIGBUS (Signal 7) - Bus Error ──
+    embedded_patterns_.push_back({
+        "SIGBUS",
+        "Bus error - Misaligned memory access or hardware fault",
+        "The program attempted an invalid memory access at the hardware level.",
+        {
+            "Check pointer alignment (especially on ARM architectures)",
+            "Verify mmap() usage and shared memory access",
+            "Check for hardware issues (RAM, cache)",
+            "Ensure proper memory alignment for data structures",
+            "Review hardware-specific code paths"
+        },
+        4, 0.85, "System"
+    });
+    
+    // ── SIGKILL (Signal 9) - Kill ──
+    embedded_patterns_.push_back({
+        "SIGKILL",
+        "Process killed - OOM killer or external termination",
+        "The process was forcibly terminated by the system or user.",
+        {
+            "Check system logs: dmesg | grep -i oom",
+            "Monitor memory usage - process may be leaking memory",
+            "Check for out-of-memory (OOM) killer activity",
+            "Review resource limits (ulimit)",
+            "Implement memory usage monitoring"
+        },
+        3, 0.80, "System"
+    });
+    
+    // ── SIGTRAP (Signal 5) - Trace/Breakpoint ──
+    embedded_patterns_.push_back({
+        "SIGTRAP",
+        "Trace/breakpoint trap - Debugger or __builtin_trap()",
+        "The program hit a breakpoint or debugging trap.",
+        {
+            "Check for __builtin_trap() or __debugbreak() calls",
+            "Verify debugger attachment",
+            "Check for intentional crash points in code",
+            "Review debugging macros and assertions"
+        },
+        2, 0.75, "Debug"
+    });
+    
+    // ── SIGTERM (Signal 15) - Termination ──
+    embedded_patterns_.push_back({
+        "SIGTERM",
+        "Termination signal - Graceful shutdown requested",
+        "The process received a termination request.",
+        {
+            "Implement proper signal handlers for SIGTERM",
+            "Ensure graceful shutdown procedures",
+            "Check for cleanup code in signal handlers",
+            "Review process lifecycle management"
+        },
+        1, 0.70, "System"
+    });
+    
+    // ── SIGPIPE (Signal 13) - Broken Pipe ──
+    embedded_patterns_.push_back({
+        "SIGPIPE",
+        "Broken pipe - Write to closed pipe/socket",
+        "The program attempted to write to a closed pipe or socket.",
+        {
+            "Check if peer process has terminated",
+            "Implement proper error handling for write() calls",
+            "Use signal handlers or ignore SIGPIPE: signal(SIGPIPE, SIG_IGN)",
+            "Check socket/pipe status before writing",
+            "Implement reconnection logic for network operations"
+        },
+        2, 0.85, "IO"
+    });
+    
+    // ── Stack Overflow Detection ──
+    embedded_patterns_.push_back({
+        "StackOverflow",
+        "Stack overflow - Excessive recursion or large stack allocation",
+        "The program exhausted its stack space.",
+        {
+            "Convert recursive algorithms to iterative versions",
+            "Increase stack size: ulimit -s unlimited",
+            "Move large local variables to heap allocation",
+            "Check for infinite recursion",
+            "Use tail recursion optimization where possible"
+        },
         4, 0.90, "Memory"
     });
-
-    // Logic errors
+    
+    // ── Heap Corruption Detection ──
     embedded_patterns_.push_back({
-        "Assert/Abort", "Logical inconsistency or explicit abort",
-        "Review condition checks. Ensure input validation happens before critical operations.",
-        {"Add comprehensive input validation", "Use design-by-contract", "Implement watchdog timers", "Add error recovery mechanisms"},
-        2, 0.80, "Logic"
+        "HeapCorrupt",
+        "Heap corruption - Memory management error",
+        "The heap memory structure has been corrupted.",
+        {
+            "Use AddressSanitizer: -fsanitize=address",
+            "Check for buffer overflows in heap allocations",
+            "Verify proper use of malloc/free and new/delete",
+            "Check for double-free bugs",
+            "Use Valgrind: valgrind --tool=memcheck ./program"
+        },
+        4, 0.93, "Memory"
     });
-
-    // System-level issues
+    
+    // ── Deadlock Detection ──
     embedded_patterns_.push_back({
-        "Deadlock", "Thread synchronization deadlock",
-        "Review mutex acquisition order. Use std::lock() for multiple mutexes. Implement timeout on locks.",
-        {"Use std::scoped_lock for multiple mutexes", "Implement lock ordering", "Add deadlock detection", "Use lock-free algorithms where possible"},
-        3, 0.75, "System"
+        "Deadlock",
+        "Thread deadlock - Circular lock dependency",
+        "Multiple threads are waiting for each other indefinitely.",
+        {
+            "Use std::scoped_lock for multiple mutexes",
+            "Implement lock ordering discipline",
+            "Add timeouts to lock operations",
+            "Use lock-free data structures where possible",
+            "Implement deadlock detection algorithms"
+        },
+        3, 0.80, "Concurrency"
     });
-  embedded_patterns_.push_back({
-        "SIGSEGV", "Segmentation Fault (Invalid memory access)",
-        "Le programme a tenté d'accéder à une zone mémoire interdite.",
-        {"Vérifier les pointeurs nuls", "Utiliser Valgrind ou AddressSanitizer", "Vérifier les indices de tableaux"},
-        4, 0.85, "Memory"
-    });
-
-    // ✅ AJOUT : Motif générique de secours pour SIGFPE
+    
+    // ── Generic patterns for common keywords in backtrace ──
     embedded_patterns_.push_back({
-        "SIGFPE", "Floating Point Exception (Division by zero or overflow)",
-        "Une opération mathématique illégale s'est produite (ex: division par zéro).",
-        {"Vérifier les diviseurs avant l'opération", "Valider les entrées mathématiques", "Gérer les cas limites (edge cases)"},
-        3, 0.85, "Logic"
+        "NullPtr",
+        "Null pointer dereference detected",
+        "The program attempted to access memory through a null pointer.",
+        {
+            "Add null checks before pointer dereference",
+            "Use std::optional for nullable values",
+            "Initialize all pointers at declaration",
+            "Use smart pointers instead of raw pointers"
+        },
+        4, 0.95, "Memory"
     });
-
+    
+    embedded_patterns_.push_back({
+        "DivZero",
+        "Division by zero detected",
+        "The program attempted to divide by zero.",
+        {
+            "Add explicit checks for zero divisors",
+            "Validate all mathematical inputs",
+            "Use assertions for mathematical preconditions"
+        },
+        3, 0.95, "Logic"
+    });
+    
     patterns_loaded_ = true;
 }
+
+
+
+
 
 std::vector<CrashSignature> PatternMatcher::Analyze(const std::string& crash_desc,
                                                     const std::string& call_stack,
